@@ -5,7 +5,10 @@ import PastFeeRecord from "../pastFees/pastFeeRecord.model.js";
 import Payment from "../payment.model.js";
 import User from "../../user/user.model.js";
 import { comparePassword } from "../../../utils/hash.js";
-import { schoolIdMatchValue } from "../../../utils/branchScope.util.js";
+import {
+  isSchoolInScope,
+  schoolIdMatchValue,
+} from "../../../utils/branchScope.util.js";
 
 const ok = (res, payload) => res.json({ success: true, ...payload });
 const fail = (res, status, message) =>
@@ -13,6 +16,20 @@ const fail = (res, status, message) =>
 
 const ALLOWED_SOURCE_TYPES = ["FeeInvoice", "PastFeeRecord"];
 const ALLOWED_ACTIONS = ["created", "updated", "deleted", "restored"];
+
+/** Hard-delete one invoice and all payments linked by invoiceId. */
+const hardDeleteInvoiceById = async (invoiceId) => {
+  const inv = await FeeInvoice.findById(invoiceId).select("_id schoolId").lean();
+  if (!inv) return { deleted: false, payments: 0, schoolId: null };
+
+  const payResult = await Payment.deleteMany({ invoiceId: inv._id });
+  await FeeInvoice.deleteOne({ _id: inv._id });
+  return {
+    deleted: true,
+    payments: payResult.deletedCount || 0,
+    schoolId: inv.schoolId,
+  };
+};
 
 /**
  * GET /accounting/fee-audit
@@ -201,6 +218,7 @@ export const getFeeAuditTimeline = async (req, res, next) => {
  * POST /accounting/fee-audit/permanent-delete
  * Body: { items: [{ sourceType, sourceId }], password }
  * Hard-deletes FeeInvoice / PastFeeRecord and all related audit logs (and invoice payments).
+ * Looks up by document _id and authorizes via branch school scope (not brittle exact schoolId match).
  */
 export const permanentlyDeleteFeeSources = async (req, res, next) => {
   try {
@@ -251,50 +269,113 @@ export const permanentlyDeleteFeeSources = async (req, res, next) => {
     let deletedPastFees = 0;
     let deletedAuditLogs = 0;
     let deletedPayments = 0;
+    const skipped = [];
+    const notFound = [];
 
     for (const { sourceType, sourceId } of unique.values()) {
+      let removedSource = false;
+
       if (sourceType === "FeeInvoice") {
         // eslint-disable-next-line no-await-in-loop
-        const inv = await FeeInvoice.findOne({ _id: sourceId, schoolId }).select("_id");
-        if (inv) {
+        const inv = await FeeInvoice.findById(sourceId).select("_id schoolId").lean();
+        if (!inv) {
+          notFound.push(`${sourceType}:${sourceId}`);
+        } else if (!isSchoolInScope(req, inv.schoolId)) {
+          skipped.push(`${sourceType}:${sourceId}`);
+        } else {
           // eslint-disable-next-line no-await-in-loop
-          const payResult = await Payment.deleteMany({
-            invoiceId: sourceId,
-            schoolId,
-          });
-          deletedPayments += payResult.deletedCount || 0;
-          // eslint-disable-next-line no-await-in-loop
-          await FeeInvoice.deleteOne({ _id: sourceId, schoolId });
-          deletedInvoices += 1;
+          const result = await hardDeleteInvoiceById(inv._id);
+          if (result.deleted) {
+            deletedInvoices += 1;
+            deletedPayments += result.payments;
+            removedSource = true;
+          }
         }
       } else if (sourceType === "PastFeeRecord") {
         // eslint-disable-next-line no-await-in-loop
-        const past = await PastFeeRecord.findOne({ _id: sourceId, schoolId }).select("_id");
-        if (past) {
+        const past = await PastFeeRecord.findById(sourceId)
+          .select("_id schoolId invoiceId")
+          .lean();
+        if (!past) {
+          notFound.push(`${sourceType}:${sourceId}`);
+        } else if (!isSchoolInScope(req, past.schoolId)) {
+          skipped.push(`${sourceType}:${sourceId}`);
+        } else {
           // eslint-disable-next-line no-await-in-loop
-          await PastFeeRecord.deleteOne({ _id: sourceId, schoolId });
+          await PastFeeRecord.deleteOne({ _id: past._id });
           deletedPastFees += 1;
+          removedSource = true;
+
+          if (past.invoiceId) {
+            // eslint-disable-next-line no-await-in-loop
+            const linked = await FeeInvoice.findById(past.invoiceId)
+              .select("_id schoolId")
+              .lean();
+            if (linked && isSchoolInScope(req, linked.schoolId)) {
+              // eslint-disable-next-line no-await-in-loop
+              const invResult = await hardDeleteInvoiceById(linked._id);
+              if (invResult.deleted) {
+                deletedInvoices += 1;
+                deletedPayments += invResult.payments;
+                // eslint-disable-next-line no-await-in-loop
+                const linkedAudit = await FeeAuditLog.deleteMany({
+                  sourceType: "FeeInvoice",
+                  sourceId: linked._id,
+                });
+                deletedAuditLogs += linkedAudit.deletedCount || 0;
+              }
+            }
+          }
         }
       }
 
-      // eslint-disable-next-line no-await-in-loop
-      const auditResult = await FeeAuditLog.deleteMany({
-        schoolId,
-        sourceType,
-        sourceId,
-      });
-      deletedAuditLogs += auditResult.deletedCount || 0;
+      // Wipe audit rows for this source when deleted, or when already gone (orphan cleanup).
+      // Do not wipe audits for out-of-scope skips.
+      if (removedSource || notFound.includes(`${sourceType}:${sourceId}`)) {
+        // eslint-disable-next-line no-await-in-loop
+        const auditResult = await FeeAuditLog.deleteMany({
+          sourceType,
+          sourceId,
+        });
+        deletedAuditLogs += auditResult.deletedCount || 0;
+      }
     }
 
+    const removedSources = deletedInvoices + deletedPastFees;
+    const data = {
+      requested: unique.size,
+      deletedInvoices,
+      deletedPastFees,
+      deletedPayments,
+      deletedAuditLogs,
+      skipped,
+      notFound,
+    };
+
+    if (removedSources === 0) {
+      if (skipped.length) {
+        return fail(
+          res,
+          403,
+          "Selected fee record(s) are outside your school scope and were not deleted",
+        );
+      }
+      return fail(
+        res,
+        404,
+        "No matching fee records found to permanently delete. They may already be removed.",
+      );
+    }
+
+    const parts = [
+      `Permanently deleted ${removedSources} fee record(s)`,
+      deletedPayments ? `${deletedPayments} payment(s)` : null,
+      deletedAuditLogs ? `${deletedAuditLogs} audit log(s)` : null,
+    ].filter(Boolean);
+
     return ok(res, {
-      data: {
-        requested: unique.size,
-        deletedInvoices,
-        deletedPastFees,
-        deletedPayments,
-        deletedAuditLogs,
-      },
-      message: `Permanently deleted ${unique.size} fee record(s)`,
+      data,
+      message: parts.join(", "),
     });
   } catch (err) {
     next(err);

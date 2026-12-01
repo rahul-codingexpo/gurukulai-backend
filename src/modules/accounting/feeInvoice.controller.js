@@ -78,6 +78,7 @@ const findOverlappingPeriodInvoice = async ({
     studentId,
     feeTypeId,
     status: { $ne: "Cancelled" },
+    isDeleted: { $ne: true },
     createdAt: { $gte: ay.start, $lte: ay.end },
   })
     .select("period invoiceNumber createdAt")
@@ -332,6 +333,7 @@ export const createInvoice = async (req, res, next) => {
         studentId,
         feeTypeId,
         status: { $ne: "Cancelled" },
+        isDeleted: { $ne: true },
       })
         .select("_id invoiceNumber")
         .lean();
