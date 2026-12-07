@@ -16,6 +16,8 @@ const envStr = (key) => (key ? String(process.env[key] || "").trim() : "");
 export const WhatsAppTemplateKey = {
   FEE_INVOICE: "fee_invoice",
   FEE_OVERDUE_DUE: "fee_overdue_due",
+  HOSTEL_LEAVE_STATUS: "hostel_leave_status",
+  HOSTEL_GATE_PASS: "hostel_gate_pass",
   // FEE_PAYMENT_RECEIVED: "fee_payment_received",
   // HOMEWORK_ASSIGNED: "homework_assigned",
 };
@@ -49,6 +51,22 @@ export const whatsAppTemplateRegistry = {
     envLanguage: "WHYSMS_TPL_FEE_OVERDUE_DUE_LANG",
     defaultLanguage: "en",
     variableCount: 10,
+    header: "none",
+  },
+  [WhatsAppTemplateKey.HOSTEL_LEAVE_STATUS]: {
+    description: "Hostel leave approved/rejected — 6 body variables, no header",
+    envName: "WHYSMS_TPL_HOSTEL_LEAVE_STATUS_NAME",
+    envLanguage: "WHYSMS_TPL_HOSTEL_LEAVE_STATUS_LANG",
+    defaultLanguage: "en",
+    variableCount: 6,
+    header: "none",
+  },
+  [WhatsAppTemplateKey.HOSTEL_GATE_PASS]: {
+    description: "Hostel gate out/return — 6 body variables, no header",
+    envName: "WHYSMS_TPL_HOSTEL_GATE_PASS_NAME",
+    envLanguage: "WHYSMS_TPL_HOSTEL_GATE_PASS_LANG",
+    defaultLanguage: "en",
+    variableCount: 6,
     header: "none",
   },
 };

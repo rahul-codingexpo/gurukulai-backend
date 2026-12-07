@@ -40,3 +40,8 @@ export {
   notifyFeeOverdueDueWhatsApp,
   runFeeDueDateReminderBatch,
 } from "./notifications/feeOverdueDue.notification.js";
+
+export {
+  notifyHostelParentWhatsApp,
+  queueHostelParentWhatsApp,
+} from "./notifications/hostelGate.notification.js";

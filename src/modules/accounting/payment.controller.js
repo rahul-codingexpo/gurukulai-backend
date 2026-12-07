@@ -3,6 +3,7 @@ import FeeInvoice from "./feeInvoice.model.js";
 import { notifyFeeInvoiceWhatsApp } from "../../services/whatsapp/index.js";
 import { schoolIdFilter } from "../../utils/branchScope.util.js";
 import { writeFeeAudit, diffTrackedFields } from "./feeAudit/feeAudit.service.js";
+import { syncPastFeeFromInvoice } from "./pastFees/pastFeeSync.service.js";
 
 const PAYMENT_AUDIT_FIELDS = ["paid", "status", "paidDate", "amount"];
 
@@ -107,6 +108,8 @@ export const recordPayment = async (req, res, next) => {
       invoice.status = "Partial";
     }
     await invoice.save();
+    // Keep the linked Past Fee record (if any) in sync with this payment.
+    await syncPastFeeFromInvoice(invoice, req.user);
     const invPopulated = await FeeInvoice.findById(invoice._id)
       .populate(
         "studentId",

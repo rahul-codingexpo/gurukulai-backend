@@ -30,6 +30,7 @@ import galleryRoutes from "../modules/gallery/gallery.routes.js";
 import inventoryExpenseRoutes from "../modules/inventory/inventoryExpense.routes.js";
 import payrollRoutes from "../modules/payroll/payroll.routes.js";
 import transportRoutes from "../modules/transport/transport.routes.js";
+import hostelRoutes from "../modules/hostel/hostel.routes.js";
 import studentFeeDiscountRoutes from "../modules/accounting/studentFeeDiscount.routes.js";
 const router = express.Router();
 
@@ -62,6 +63,7 @@ router.use("/promote", promoteRoutes);
 router.use("/live-class", liveClassRoutes);
 router.use(accountingRoutes);
 router.use("/transport", transportRoutes);
+router.use("/hostel", hostelRoutes);
 router.use(studentFeeDiscountRoutes);
 router.use(payrollRoutes);
 router.use("/wallet", walletRoutes);

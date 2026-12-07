@@ -53,7 +53,14 @@ export const ASSIGNABLE_SECTION_IDS = [
   "ac-past-fee",
   "ac-fee-history",
   // Inventory
+  "inv-dashboard",
   "inv-items",
+  "inv-stores",
+  "inv-vendors",
+  "inv-purchase",
+  "inv-stock",
+  "inv-transactions",
+  "inv-expenses",
   // Transport
   "tr-dashboard",
   "tr-buses",
@@ -63,6 +70,16 @@ export const ASSIGNABLE_SECTION_IDS = [
   "tr-bus-routes",
   "tr-staff-assign",
   "tr-students",
+  // Hostel
+  "ho-dashboard",
+  "ho-hostels",
+  "ho-structure",
+  "ho-allocations",
+  "ho-attendance",
+  "ho-leave-gate",
+  "ho-mess",
+  "ho-complaints",
+  "ho-assets",
 ];
 
 export const ASSIGNABLE_SECTION_SET = new Set(ASSIGNABLE_SECTION_IDS);

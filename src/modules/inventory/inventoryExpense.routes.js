@@ -7,6 +7,7 @@ import {
   updateInventoryExpense,
   deleteInventoryExpense,
 } from "./inventoryExpense.controller.js";
+import stockRoutes from "./stock.routes.js";
 
 const router = express.Router();
 
@@ -36,6 +37,9 @@ router.delete(
   authorize("Principal","Admin"),
   deleteInventoryExpense,
 );
+
+// Stock & purchase (items, stores, vendors, PO, GRN, balances, transactions)
+router.use(stockRoutes);
 
 export default router;
 

@@ -8,6 +8,9 @@ import { generateAndUploadInvoicePdf, buildInvoicePdfBuffer } from "../../servic
 import { normalizeWhatsAppPhone } from "../../utils/phone.util.js";
 import { writeFeeAudit, diffTrackedFields } from "./feeAudit/feeAudit.service.js";
 import { schoolIdFilter } from "../../utils/branchScope.util.js";
+import { syncPastFeeFromInvoice } from "./pastFees/pastFeeSync.service.js";
+
+const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const TRACKED_INVOICE_FIELDS = [
   "amount",
@@ -607,9 +610,22 @@ export const getInvoices = async (req, res, next) => {
 
     if (search && String(search).trim()) {
       const s = String(search).trim();
+      const sRegex = new RegExp(escapeRegex(s), "i");
+      const sDigits = s.replace(/\D/g, "");
+      const studentOr = [
+        { name: sRegex },
+        { admissionNumber: sRegex },
+        { "parents.father.name": sRegex },
+      ];
+      // Phone search only when the query has enough digits to be meaningful
+      if (sDigits.length >= 3) {
+        const phoneRegex = new RegExp(escapeRegex(sDigits));
+        studentOr.push({ "parents.father.phone": phoneRegex });
+        studentOr.push({ phone: phoneRegex });
+      }
       const matchingStudents = await Student.find({
         ...schoolIdFilter(req),
-        name: new RegExp(s, "i"),
+        $or: studentOr,
         ...(classNameFilter ? { className: classNameFilter } : {}),
         ...(sectionFilter ? { section: sectionFilter } : {}),
       })
@@ -617,14 +633,14 @@ export const getInvoices = async (req, res, next) => {
         .lean();
       const ids = matchingStudents.map((x) => x._id);
       filter.$or = [
-        { invoiceNumber: new RegExp(s, "i") },
+        { invoiceNumber: sRegex },
         { studentId: { $in: ids } },
       ];
       // When class/section already narrowed studentId, intersect with search hits
       if (filter.studentId && filter.studentId.$in) {
         const allowed = new Set(filter.studentId.$in.map((id) => String(id)));
         filter.$or = [
-          { invoiceNumber: new RegExp(s, "i"), studentId: { $in: filter.studentId.$in } },
+          { invoiceNumber: sRegex, studentId: { $in: filter.studentId.$in } },
           { studentId: { $in: ids.filter((id) => allowed.has(String(id))) } },
         ];
         delete filter.studentId;
@@ -1186,6 +1202,7 @@ export const updateInvoice = async (req, res, next) => {
       invoice.status = "Partial";
     }
     await invoice.save();
+    await syncPastFeeFromInvoice(invoice, req.user);
     const populated = await populateInvoice(FeeInvoice.findById(invoice._id)).lean();
     const changes = diffTrackedFields(beforeSnap, populated, TRACKED_INVOICE_FIELDS);
     if (changes.length) {
@@ -1223,6 +1240,8 @@ export const deleteInvoice = async (req, res, next) => {
     invoice.deletedAt = new Date();
     invoice.deletedBy = req.user?._id;
     await invoice.save();
+    // Deleted legacy invoice: unlink so the past due can be billed again.
+    await syncPastFeeFromInvoice(invoice, req.user);
     await writeFeeAudit({
       schoolId: invoice.schoolId,
       sourceType: "FeeInvoice",
@@ -1257,6 +1276,7 @@ export const restoreInvoice = async (req, res, next) => {
     invoice.deletedAt = null;
     invoice.deletedBy = null;
     await invoice.save();
+    await syncPastFeeFromInvoice(invoice, req.user);
     const populated = await populateInvoice(FeeInvoice.findById(invoice._id)).lean();
     await writeFeeAudit({
       schoolId: invoice.schoolId,

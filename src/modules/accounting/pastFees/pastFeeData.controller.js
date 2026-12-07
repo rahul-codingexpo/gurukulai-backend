@@ -9,6 +9,7 @@ import FeeInvoice from "../feeInvoice.model.js";
 import FeeType from "../feeType.model.js";
 import Payment from "../payment.model.js";
 import { writeFeeAudit, diffTrackedFields } from "../feeAudit/feeAudit.service.js";
+import { syncPastFeeFromInvoice } from "./pastFeeSync.service.js";
 import { normalizeWhatsAppPhone } from "../../../utils/phone.util.js";
 import { schoolIdMatchValue, normalizeSchoolIdForQuery } from "../../../utils/branchScope.util.js";
 
@@ -1358,21 +1359,25 @@ export const recordPastFeePayment = async (req, res, next) => {
     const payAmount = roundMoney(amount);
     if (payAmount <= 0) return fail(res, 400, "Amount must be greater than 0");
 
-    const balance = roundMoney(record.balance);
-    if (balance <= 0) return fail(res, 400, "This past fee record is already fully paid");
-    if (payAmount > balance) {
-      return fail(res, 400, `Amount exceeds balance of ₹${balance}`);
+    // No linked invoice yet: the record balance is the only source of truth.
+    if (!record.invoiceId) {
+      const recordBalance = roundMoney(record.balance);
+      if (recordBalance <= 0) return fail(res, 400, "This past fee record is already fully paid");
+      if (payAmount > recordBalance) {
+        return fail(res, 400, `Amount exceeds balance of ₹${recordBalance}`);
+      }
     }
 
-    const before = record.toObject();
     const invoice = await ensurePastFeeInvoice(record, campusSchoolId, req.user);
 
+    // Linked invoice is the source of truth (payments may have been made on it directly).
     const invoiceBalance = roundMoney((invoice.amount || 0) - (invoice.paid || 0));
-    if (payAmount > invoiceBalance && invoiceBalance >= 0) {
-      // Keep invoice in sync if past-fee balance is the source of truth
-      invoice.amount = roundMoney(record.dueAmount);
-      invoice.baseAmount = roundMoney(record.dueAmount);
-      invoice.paid = roundMoney(record.paidAmount);
+    if (invoiceBalance <= 0) {
+      await syncPastFeeFromInvoice(invoice, req.user);
+      return fail(res, 400, "This past fee record is already fully paid");
+    }
+    if (payAmount > invoiceBalance) {
+      return fail(res, 400, `Amount exceeds balance of ₹${invoiceBalance}`);
     }
 
     const date = paymentDate ? new Date(paymentDate) : new Date();
@@ -1401,21 +1406,9 @@ export const recordPastFeePayment = async (req, res, next) => {
     }
     await invoice.save();
 
-    record.paidAmount = roundMoney((Number(record.paidAmount) || 0) + payAmount);
-    record.balance = Math.max(0, roundMoney(record.dueAmount) - record.paidAmount);
-    record.invoiceId = invoice._id;
-    await record.save();
-
-    await writeFeeAudit({
-      schoolId: campusSchoolId,
-      sourceType: "PastFeeRecord",
-      sourceId: record._id,
-      action: "updated",
-      before,
-      after: record.toObject(),
-      changes: diffTrackedFields(before, record.toObject(), TRACKED_PAST_FEE_FIELDS),
-      user: req.user,
-    });
+    // Past fee record follows the invoice (paid amount, balance, audit).
+    const syncResult = await syncPastFeeFromInvoice(invoice, req.user);
+    const syncedRecord = syncResult.record || (await PastFeeRecord.findById(record._id)) || record;
 
     const invPopulated = await FeeInvoice.findById(invoice._id)
       .populate("studentId", "name admissionNumber className section rollNumber")
@@ -1425,7 +1418,7 @@ export const recordPastFeePayment = async (req, res, next) => {
       success: true,
       message: "Payment recorded and fee invoice updated",
       data: {
-        record: serializePastFee(record),
+        record: serializePastFee(syncedRecord),
         invoice: invPopulated,
         payment: await Payment.findById(payment._id).populate("receivedBy", "name"),
       },
@@ -1455,6 +1448,12 @@ export const createInvoiceFromPastFee = async (req, res, next) => {
 
     const campusSchoolId = record.schoolId;
     const invoice = await ensurePastFeeInvoice(record, campusSchoolId, req.user);
+
+    // A stale record (invoice already paid elsewhere) self-corrects instead of being re-billed.
+    const synced = await syncPastFeeFromInvoice(invoice, req.user);
+    if (synced.record && roundMoney(synced.record.balance) <= 0) {
+      return fail(res, 400, "This past fee record has no outstanding balance");
+    }
 
     const body = req.body || {};
     let changed = false;
