@@ -103,7 +103,7 @@ const findOverlappingPeriodInvoice = async ({
 
 const populateInvoice = (q) =>
   q
-    .populate("studentId", "name admissionNumber className section rollNumber phone parents")
+    .populate("studentId", "name admissionNumber className section rollNumber phone parents documents.studentPhoto")
     .populate("feeTypeId", "name code amount period");
 
 /** Money rounding (2 decimals) */
@@ -565,6 +565,76 @@ export const createBulkInvoices = async (req, res, next) => {
   }
 };
 
+/** Group status rules (mirrors the frontend `aggregateInvoiceStatus`). */
+const aggregateGroupStatus = (items) => {
+  const totalAmount = items.reduce((s, i) => s + Number(i.amount || 0), 0);
+  const totalPaid = items.reduce((s, i) => s + Number(i.paid || 0), 0);
+  const balance = Math.round((totalAmount - totalPaid) * 100) / 100;
+  if (totalAmount > 0) {
+    if (balance <= 0) return "Paid";
+    if (totalPaid > 0) return "Partial";
+    if (items.some((i) => i.status === "Overdue")) return "Overdue";
+    return "Pending";
+  }
+  if (items.length && items.every((i) => i.status === "Paid")) return "Paid";
+  if (items.some((i) => i.status === "Overdue")) return "Overdue";
+  if (items.some((i) => i.status === "Partial")) return "Partial";
+  return "Pending";
+};
+
+/**
+ * Totals across ALL invoices matching `filter` (ignores pagination).
+ * Invoices are grouped by student + period, like the Fee Invoices list.
+ */
+const buildInvoiceListSummary = async (filter) => {
+  const rows = await FeeInvoice.find(filter)
+    .select("studentId period amount paid status")
+    .lean();
+
+  const studentIds = [
+    ...new Set(rows.map((r) => (r.studentId ? String(r.studentId) : "")).filter(Boolean)),
+  ];
+  const existing = studentIds.length
+    ? await Student.find({ _id: { $in: studentIds } }).select("_id").lean()
+    : [];
+  const existingSet = new Set(existing.map((s) => String(s._id)));
+
+  const groups = new Map();
+  let lines = 0;
+  for (const r of rows) {
+    const sid = r.studentId ? String(r.studentId) : "";
+    if (!sid || !existingSet.has(sid)) continue; // orphan invoice (student missing)
+    lines += 1;
+    const key = `${sid}::${String(r.period || "").trim()}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(r);
+  }
+
+  const summary = {
+    total: 0,
+    lines,
+    paid: 0,
+    partial: 0,
+    pending: 0,
+    overdue: 0,
+    totalAmount: 0,
+    collected: 0,
+  };
+  for (const items of groups.values()) {
+    summary.total += 1;
+    const status = aggregateGroupStatus(items);
+    if (status === "Paid") summary.paid += 1;
+    else if (status === "Partial") summary.partial += 1;
+    else if (status === "Overdue") summary.overdue += 1;
+    else summary.pending += 1;
+    summary.totalAmount += items.reduce((s, i) => s + Number(i.amount || 0), 0);
+    summary.collected += items.reduce((s, i) => s + Number(i.paid || 0), 0);
+  }
+  summary.totalAmount = roundMoney(summary.totalAmount);
+  summary.collected = roundMoney(summary.collected);
+  return summary;
+};
+
 /** List invoices with filters and pagination; mark overdue before return */
 export const getInvoices = async (req, res, next) => {
   try {
@@ -649,17 +719,22 @@ export const getInvoices = async (req, res, next) => {
     const skip = (Math.max(1, parseInt(page, 10)) - 1) * Math.max(1, parseInt(limit, 10));
     const total = await FeeInvoice.countDocuments(filter);
     const invoices = await FeeInvoice.find(filter)
-      .populate("studentId", "name admissionNumber className section rollNumber phone parents")
+      .populate("studentId", "name admissionNumber className section rollNumber phone parents documents.studentPhoto")
       .populate("feeTypeId", "name code amount period")
       .populate("schoolId", "name schoolCode address city state pincode")
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(Math.min(100, Math.max(1, parseInt(limit, 10))))
       .lean();
+    const summary =
+      String(req.query.summary || "").toLowerCase() === "true"
+        ? await buildInvoiceListSummary(filter)
+        : undefined;
     res.json({
       success: true,
       data: {
         invoices,
+        ...(summary ? { summary } : {}),
         pagination: {
           total,
           page: Math.max(1, parseInt(page, 10)),
@@ -831,7 +906,7 @@ export const prepareManualWhatsApp = async (req, res, next) => {
       isDeleted: { $ne: true },
       status: { $ne: "Cancelled" },
     })
-      .populate("studentId", "name admissionNumber className section rollNumber phone parents")
+      .populate("studentId", "name admissionNumber className section rollNumber phone parents documents.studentPhoto")
       .populate("feeTypeId", "name code")
       .lean();
 
@@ -986,7 +1061,7 @@ export const downloadInvoicePdf = async (req, res, next) => {
       ...schoolIdFilter(req),
       isDeleted: { $ne: true },
     })
-      .populate("studentId", "name admissionNumber className section rollNumber phone parents")
+      .populate("studentId", "name admissionNumber className section rollNumber phone parents documents.studentPhoto")
       .populate("feeTypeId", "name code")
       .lean();
 
@@ -1044,7 +1119,7 @@ export const getInvoiceById = async (req, res, next) => {
       ...schoolIdFilter(req),
       isDeleted: { $ne: true },
     })
-      .populate("studentId", "name admissionNumber className section rollNumber phone parents")
+      .populate("studentId", "name admissionNumber className section rollNumber phone parents documents.studentPhoto")
       .populate("feeTypeId", "name code amount period")
       .populate("schoolId", "name schoolCode address city state pincode")
       .lean();

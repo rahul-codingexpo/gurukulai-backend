@@ -50,18 +50,26 @@ const monthDateRange = (year, month) => {
 };
 
 /**
- * Payable = monthly salary − (absent days × daily salary).
- * Daily salary = monthly salary / 30.
+ * Payable = present days × daily salary, capped at the monthly salary.
+ * Daily salary = monthly salary / 30. Days not yet reached are NOT paid.
  * Unmarked past days in the month count as Absent (same as Staff Attendance UI).
  * Late marks count as Present for pay.
+ * A complete short month (e.g. 28/28 in February) with every day present earns the full salary.
+ * attendanceDeduction = monthly − payable (absent + not-yet-worked days), so
+ * the slip math (baseSalary + allowances − deductions) is unchanged.
  */
-const calculateAttendancePay = (monthlySalary, presentDays, absentDays) => {
+const calculateAttendancePay = (monthlySalary, presentDays, absentDays, daysInMonth = 0) => {
   const monthly = roundMoney(monthlySalary);
   const present = Math.max(0, Number(presentDays) || 0);
   const absent = Math.max(0, Number(absentDays) || 0);
-  const attendanceDeduction = roundMoney(
-    Math.min(monthly, (monthly / SALARY_MONTH_DAYS) * absent),
-  );
+  const dailyRaw = monthly / SALARY_MONTH_DAYS;
+  const fullShortMonth =
+    daysInMonth > 0 &&
+    daysInMonth < SALARY_MONTH_DAYS &&
+    absent === 0 &&
+    present >= daysInMonth;
+  const earned = fullShortMonth ? monthly : Math.min(monthly, dailyRaw * present);
+  const attendanceDeduction = roundMoney(Math.max(0, monthly - earned));
   return {
     monthlySalary: monthly,
     salaryDays: SALARY_MONTH_DAYS,
@@ -289,7 +297,12 @@ export const getAttendanceSalarySummary = async (req, res, next) => {
     );
     const staff = staffList.map((row) => {
       const attendance = counts.get(String(row._id)) || { presentDays: 0, absentDays: 0 };
-      const pay = calculateAttendancePay(row.salary || 0, attendance.presentDays, attendance.absentDays);
+      const pay = calculateAttendancePay(
+        row.salary || 0,
+        attendance.presentDays,
+        attendance.absentDays,
+        new Date(year, month, 0).getDate(),
+      );
       return {
         staffId: row._id,
         name: row.name,
@@ -381,7 +394,12 @@ export const generateMonthlySalaries = async (req, res, next) => {
         continue;
       }
       const attendance = attendanceByStaff.get(staffKey) || { presentDays: 0, absentDays: 0 };
-      const pay = calculateAttendancePay(monthlySalary, attendance.presentDays, attendance.absentDays);
+      const pay = calculateAttendancePay(
+        monthlySalary,
+        attendance.presentDays,
+        attendance.absentDays,
+        new Date(year, month, 0).getDate(),
+      );
       const allowances = roundMoney(req.body?.allowances || 0);
       const extraDeductions = roundMoney(req.body?.deductions || 0);
       const slip = await SalarySlip.create({
@@ -463,7 +481,12 @@ export const createSalarySlip = async (req, res, next) => {
     const monthlySalary = roundMoney(baseSalary != null ? baseSalary : staff.salary || 0);
     const counts = await attendanceCountsForMonth(req.schoolId, [staff._id], periodMonth, periodYear);
     const attendance = counts.get(String(staff._id)) || { presentDays: 0, absentDays: 0 };
-    const pay = calculateAttendancePay(monthlySalary, attendance.presentDays, attendance.absentDays);
+    const pay = calculateAttendancePay(
+      monthlySalary,
+      attendance.presentDays,
+      attendance.absentDays,
+      new Date(periodYear, periodMonth, 0).getDate(),
+    );
     const slip = await SalarySlip.create({
       schoolId: req.schoolId,
       slipNumber: await getNextSlipNumber(req.schoolId, periodYear, periodMonth),
@@ -606,7 +629,7 @@ export const prepareSalaryWhatsApp = async (req, res, next) => {
       `*Present Days:* ${Number(slip.presentDays || 0)}`,
       `*Absent Days:* ${Number(slip.absentDays || 0)}`,
       `*Daily Salary:* ${formatInrPlain(slip.dailySalary || 0)}`,
-      `*Absent Deduction:* ${formatInrPlain(slip.attendanceDeduction || 0)}`,
+      `*Attendance Deduction:* ${formatInrPlain(slip.attendanceDeduction || 0)}`,
       `*Allowances:* ${formatInrPlain(slip.allowances)}`,
       `*Deductions:* ${formatInrPlain(slip.deductions)}`,
       `*Net Salary:* ${formatInrPlain(slip.netAmount)}`,
