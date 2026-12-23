@@ -32,6 +32,7 @@ import payrollRoutes from "../modules/payroll/payroll.routes.js";
 import transportRoutes from "../modules/transport/transport.routes.js";
 import hostelRoutes from "../modules/hostel/hostel.routes.js";
 import studentFeeDiscountRoutes from "../modules/accounting/studentFeeDiscount.routes.js";
+import siteSettingsRoutes from "../modules/siteSettings/siteSettings.routes.js";
 const router = express.Router();
 
 router.use("/auth", authRoutes);
@@ -67,6 +68,7 @@ router.use("/hostel", hostelRoutes);
 router.use(studentFeeDiscountRoutes);
 router.use(payrollRoutes);
 router.use("/wallet", walletRoutes);
+router.use("/site-settings", siteSettingsRoutes);
 router.get("/health", (req, res) => {
   res.json({
     success: true,
