@@ -3,6 +3,85 @@ import Student from "../student/student.model.js";
 import Class from "../academic/class.model.js";
 import Section from "../academic/section.model.js";
 import Session from "../academic/session.model.js";
+import FeeType from "../accounting/feeType.model.js";
+
+const buildPromotedFeeStructure = (
+  existingStructure = [],
+  targetFeeTypes = [],
+  allFeeTypesById = new Map(),
+) => {
+  if (!Array.isArray(existingStructure) || existingStructure.length === 0) {
+    return existingStructure;
+  }
+
+  const targetById = new Map(targetFeeTypes.map((ft) => [String(ft._id), ft]));
+  const targetByName = new Map(
+    targetFeeTypes.map((ft) => [String(ft.name || "").trim().toLowerCase(), ft]),
+  );
+
+  const nextRows = [];
+  const seenTargetIds = new Set();
+
+  for (const row of existingStructure) {
+    const rawId = String(row?.feeType || "").trim();
+    if (!rawId) continue;
+
+    // 1. Existing feeType already applies to target class (e.g. global feeType)
+    const directTarget = targetById.get(rawId);
+    if (directTarget) {
+      const idStr = String(directTarget._id);
+      if (!seenTargetIds.has(idStr)) {
+        seenTargetIds.add(idStr);
+        nextRows.push({
+          feeType: idStr,
+          period: directTarget.period || row.period,
+          amount: Number(directTarget.amount ?? row.amount ?? 0),
+          billingMode:
+            directTarget.period === "One-Time"
+              ? "oneTime"
+              : row.billingMode || "perMonth",
+        });
+      }
+      continue;
+    }
+
+    // 2. Old class-specific feeType -> match by name in target class's feeTypes
+    const oldFt = allFeeTypesById.get(rawId);
+    const oldNameKey = String(oldFt?.name || "").trim().toLowerCase();
+    const matchedTarget = oldNameKey ? targetByName.get(oldNameKey) : null;
+    if (matchedTarget) {
+      const idStr = String(matchedTarget._id);
+      if (!seenTargetIds.has(idStr)) {
+        seenTargetIds.add(idStr);
+        nextRows.push({
+          feeType: idStr,
+          period: matchedTarget.period || row.period,
+          amount: Number(matchedTarget.amount ?? row.amount ?? 0),
+          billingMode:
+            matchedTarget.period === "One-Time"
+              ? "oneTime"
+              : row.billingMode || "perMonth",
+        });
+      }
+    }
+  }
+
+  // 3. Ensure compulsory recurring fee types of target class are included
+  for (const ft of targetFeeTypes) {
+    if (ft.isCompulsory === false || ft.period === "One-Time") continue;
+    const idStr = String(ft._id);
+    if (seenTargetIds.has(idStr)) continue;
+    seenTargetIds.add(idStr);
+    nextRows.push({
+      feeType: idStr,
+      period: ft.period,
+      amount: Number(ft.amount ?? 0),
+      billingMode: "perMonth",
+    });
+  }
+
+  return nextRows;
+};
 
 const resolveSchoolId = (req) => {
   const roleName = req.user?.roleId?.name;
@@ -192,10 +271,11 @@ export const promoteStudents = async (req, res, next) => {
       });
     }
 
-    const [fromClass, toClass, toSession] = await Promise.all([
+    const [fromClass, toClass, toSession, schoolFeeTypes] = await Promise.all([
       Class.findOne({ _id: fromClassId, schoolId }),
       Class.findOne({ _id: toClassId, schoolId }),
       Session.findOne({ _id: toSessionId, schoolId }),
+      FeeType.find({ schoolId, status: "Active" }).lean(),
     ]);
 
     if (!fromClass || !toClass || !toSession) {
@@ -204,6 +284,15 @@ export const promoteStudents = async (req, res, next) => {
         message: "Class or Session not found",
       });
     }
+
+    const toClassIdStr = String(toClass._id);
+    const allFeeTypesById = new Map(schoolFeeTypes.map((ft) => [String(ft._id), ft]));
+    const targetFeeTypes = schoolFeeTypes.filter(
+      (ft) =>
+        !Array.isArray(ft.classIds) ||
+        ft.classIds.length === 0 ||
+        ft.classIds.some((cid) => String(cid) === toClassIdStr),
+    );
 
     const toSectionIds = sectionMappings.map((m) => m.toSectionId);
     const toSections = await Section.find({
@@ -278,6 +367,13 @@ export const promoteStudents = async (req, res, next) => {
 
       student.className = toClass.name;
       student.section = toSection.name;
+      if (Array.isArray(student.feeStructure) && student.feeStructure.length > 0) {
+        student.feeStructure = buildPromotedFeeStructure(
+          student.feeStructure,
+          targetFeeTypes,
+          allFeeTypesById,
+        );
+      }
       await student.save();
 
       await Promotion.create({
