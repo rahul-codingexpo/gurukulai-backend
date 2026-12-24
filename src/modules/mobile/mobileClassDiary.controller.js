@@ -62,6 +62,7 @@ const serializeEntry = (doc) => {
     subjectId: plain.subjectId?._id ?? plain.subjectId ?? null,
     subjectName: plain.subjectName || plain.subjectId?.name || "",
     date: plain.date,
+    entryType: plain.entryType || "diary",
     topic: plain.topic || "",
     topicPhoto: normalizePhotoPath(plain.topicPhoto),
     classworkPhoto: normalizePhotoPath(plain.classworkPhoto),
@@ -101,6 +102,7 @@ export const listMobileClassDiary = async (req, res, next) => {
     const sectionId = String(req.query.sectionId || "").trim();
     const subjectId = String(req.query.subjectId || "").trim();
     const subjectName = String(req.query.subjectName || "").trim();
+    const entryTypeRaw = String(req.query.entryType || "").trim().toLowerCase();
     const dateRaw = String(req.query.date || "").trim();
 
     if (role === "Student" || role === "Parent") {
@@ -156,6 +158,23 @@ export const listMobileClassDiary = async (req, res, next) => {
       filter.subjectName = new RegExp(`^${subjectName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
     }
 
+    if (entryTypeRaw === "classwork") {
+      filter.entryType = "classwork";
+    } else if (entryTypeRaw === "diary") {
+      const diaryOr = [
+        { entryType: "diary" },
+        { entryType: { $exists: false } },
+        { entryType: null },
+      ];
+      if (filter.$or) {
+        const existingOr = filter.$or;
+        delete filter.$or;
+        filter.$and = [{ $or: existingOr }, { $or: diaryOr }];
+      } else {
+        filter.$or = diaryOr;
+      }
+    }
+
     const rows = await ClassDiary.find(filter)
       .populate("classId", "name")
       .populate("sectionId", "name")
@@ -173,14 +192,14 @@ export const listMobileClassDiary = async (req, res, next) => {
   }
 };
 
-/** POST /api/mobile/class-diary — Teacher / Student / Parent */
+/** POST /api/mobile/class-diary — Teacher / Admin / Principal only */
 export const createMobileClassDiary = async (req, res, next) => {
   try {
     const role = roleNameOf(req);
-    if (!["Teacher", "Student", "Parent"].includes(role)) {
+    if (!["Teacher", "Admin", "Principal"].includes(role)) {
       return res.status(403).json({
         success: false,
-        message: "Not allowed to add class diary entries",
+        message: "Only teachers can add class diary or class work entries",
       });
     }
 
@@ -198,33 +217,10 @@ export const createMobileClassDiary = async (req, res, next) => {
     let sectionId = String(body.sectionId || "").trim() || null;
     const subjectId = String(body.subjectId || "").trim() || null;
     const subjectName = String(body.subjectName || "").trim();
+    const entryTypeRaw = String(body.entryType || "diary").trim().toLowerCase();
+    const entryType = entryTypeRaw === "classwork" ? "classwork" : "diary";
     const topic = String(body.topic || "").trim();
     const dateRaw = String(body.date || "").trim();
-
-    if (role === "Student" || role === "Parent") {
-      const student = await resolveStudentSelf(req);
-      if (!student) {
-        return res.status(404).json({
-          success: false,
-          message: "Student profile not found",
-        });
-      }
-      const { classIds, sectionIds } = await resolveStudentClassSectionIds(student);
-      if (!classIds.length) {
-        return res.status(400).json({
-          success: false,
-          message: "No class linked to this student",
-        });
-      }
-      if (classId && !classIds.some((id) => String(id) === classId)) {
-        return res.status(403).json({
-          success: false,
-          message: "Not allowed to post for this class",
-        });
-      }
-      if (!classId) classId = String(classIds[0]);
-      if (!sectionId && sectionIds.length) sectionId = String(sectionIds[0]);
-    }
 
     if (!classId || !topic) {
       return res.status(400).json({
@@ -250,6 +246,7 @@ export const createMobileClassDiary = async (req, res, next) => {
       sectionId,
       subjectId,
       subjectName,
+      entryType,
       date: startOfDay(date),
       topic,
       topicPhoto,
@@ -272,14 +269,14 @@ export const createMobileClassDiary = async (req, res, next) => {
   }
 };
 
-/** DELETE /api/mobile/class-diary/:id — own entries (Teacher / Student / Parent) */
+/** DELETE /api/mobile/class-diary/:id — own entries (Teacher / Admin / Principal) */
 export const deleteMobileClassDiary = async (req, res, next) => {
   try {
     const role = roleNameOf(req);
-    if (!["Teacher", "Student", "Parent"].includes(role)) {
+    if (!["Teacher", "Admin", "Principal"].includes(role)) {
       return res.status(403).json({
         success: false,
-        message: "Not allowed to delete class diary entries",
+        message: "Only teachers can delete class diary or class work entries",
       });
     }
 

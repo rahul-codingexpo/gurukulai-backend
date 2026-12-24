@@ -123,10 +123,11 @@ export const applyMyLeaveMobile = async (req, res, next) => {
 };
 
 /** GET /api/mobile/leaves/me?type=student|staff&status=Approved|Unapproved */
-export const getMyLeavesMobile = async (req, res, next) => {
+export const getMyLeavesMobile = async (req, res, next, forcedType = null) => {
   try {
     const role = roleNameOf(req);
-    const { type, status } = req.query || {};
+    const { type: queryType, status } = req.query || {};
+    const type = forcedType || queryType;
 
     if (["Student", "Parent"].includes(role) || type === "student") {
       const student = await resolveStudentSelf(req);
@@ -207,10 +208,10 @@ export const updateMyLeaveMobile = async (req, res, next) => {
 };
 
 /** DELETE /api/mobile/leaves/me/:id?type=student|staff */
-export const deleteMyLeaveMobile = async (req, res, next) => {
+export const deleteMyLeaveMobile = async (req, res, next, forcedType = null) => {
   try {
     const role = roleNameOf(req);
-    const { type } = req.query || {};
+    const type = forcedType || req.query?.type;
 
     if (["Student", "Parent"].includes(role) || type === "student") {
       const student = await resolveStudentSelf(req);
@@ -254,7 +255,7 @@ export const deleteMyLeaveMobile = async (req, res, next) => {
 };
 
 /** GET /api/mobile/leaves/pending?type=student|staff (for approvers) */
-export const listPendingLeavesMobile = async (req, res, next) => {
+export const listPendingLeavesMobile = async (req, res, next, forcedType = null) => {
   try {
     const role = roleNameOf(req);
     if (!isApprover(role)) {
@@ -263,7 +264,7 @@ export const listPendingLeavesMobile = async (req, res, next) => {
     const schoolId = req.user?.schoolId?._id ?? req.user?.schoolId;
     if (!schoolId) return res.status(400).json({ success: false, message: "School context missing" });
 
-    const { type = "student" } = req.query || {};
+    const type = forcedType || req.query?.type || "student";
     if (type === "student") {
       const items = await StudentLeave.find({ schoolId, status: "Unapproved" })
         .populate("studentId", "name admissionNumber className section")
@@ -455,8 +456,7 @@ export const applyStudentLeaveMobile = (req, res, next) => {
 };
 
 export const getStudentLeavesMobile = (req, res, next) => {
-  req.query = { ...(req.query || {}), type: "student" };
-  return getMyLeavesMobile(req, res, next);
+  return getMyLeavesMobile(req, res, next, "student");
 };
 
 export const updateStudentLeaveMobile = (req, res, next) => {
@@ -465,13 +465,11 @@ export const updateStudentLeaveMobile = (req, res, next) => {
 };
 
 export const deleteStudentLeaveMobile = (req, res, next) => {
-  req.query = { ...(req.query || {}), type: "student" };
-  return deleteMyLeaveMobile(req, res, next);
+  return deleteMyLeaveMobile(req, res, next, "student");
 };
 
 export const listPendingStudentLeavesMobile = (req, res, next) => {
-  req.query = { ...(req.query || {}), type: "student" };
-  return listPendingLeavesMobile(req, res, next);
+  return listPendingLeavesMobile(req, res, next, "student");
 };
 
 export const updateStudentLeaveStatusMobile = (req, res, next) => {
@@ -537,8 +535,7 @@ export const applyStaffLeaveMobile = async (req, res, next) => {
 };
 
 export const getStaffLeavesMobile = (req, res, next) => {
-  req.query = { ...(req.query || {}), type: "staff" };
-  return getMyLeavesMobile(req, res, next);
+  return getMyLeavesMobile(req, res, next, "staff");
 };
 
 export const updateStaffLeaveMobile = (req, res, next) => {
@@ -547,13 +544,11 @@ export const updateStaffLeaveMobile = (req, res, next) => {
 };
 
 export const deleteStaffLeaveMobile = (req, res, next) => {
-  req.query = { ...(req.query || {}), type: "staff" };
-  return deleteMyLeaveMobile(req, res, next);
+  return deleteMyLeaveMobile(req, res, next, "staff");
 };
 
 export const listPendingStaffLeavesMobile = (req, res, next) => {
-  req.query = { ...(req.query || {}), type: "staff" };
-  return listPendingLeavesMobile(req, res, next);
+  return listPendingLeavesMobile(req, res, next, "staff");
 };
 
 export const updateStaffLeaveStatusMobile = (req, res, next) => {

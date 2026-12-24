@@ -25,6 +25,24 @@ const usernamePhoneRoles = new Set(["Student", "Parent", "Staff"]);
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const normalizeLoginIdentifier = (value) => String(value || "").trim();
+
+/**
+ * Mobile login tab -> roles allowed to sign in from that tab.
+ * Only enforced when the client sends `loginAs` (web portal and older
+ * app builds don't send it, so they keep working unchanged).
+ */
+const loginTabRoles = {
+  student: new Set(["Student", "Parent"]),
+  teacher: new Set([
+    "Teacher",
+    "Staff",
+    "Principal",
+    "Admin",
+    "Accountant",
+    "Librarian",
+  ]),
+};
+const loginTabLabels = { student: "Student", teacher: "Teacher" };
 const isEmailPath = ({ loginId, email }) =>
   Boolean(email) || normalizeLoginIdentifier(loginId).includes("@");
 const isValidEmail = (value) => emailRegex.test(normalizeLoginIdentifier(value).toLowerCase());
@@ -165,6 +183,13 @@ const enrichLoginUserForMobile = async (user) => {
 
 export const loginService = async (body = {}) => {
   const { loginId, email, phone, username, password } = body;
+  const loginAs = String(body.loginAs || "").trim().toLowerCase();
+
+  if (loginAs && !loginTabRoles[loginAs]) {
+    const err = new Error("loginAs must be 'teacher' or 'student'");
+    err.statusCode = 400;
+    throw err;
+  }
 
   // Backward compatibility: allow { email } / { phone } / { username } too
   const resolvedLoginId = loginId || email || phone || username;
@@ -225,6 +250,20 @@ export const loginService = async (body = {}) => {
     const err = new Error("Invalid password");
     err.statusCode = 401;
     throw err;
+  }
+
+  // Block cross-tab login (e.g. a Staff account using the Student tab).
+  // Checked only after the password matches, so wrong credentials never
+  // reveal which role an account has.
+  if (loginAs) {
+    const accountRole = user?.roleId?.name;
+    if (!loginTabRoles[loginAs].has(accountRole)) {
+      const err = new Error(
+        `This account is not a ${loginTabLabels[loginAs]} account.`,
+      );
+      err.statusCode = 403;
+      throw err;
+    }
   }
 
   // Block login for users belonging to a disabled school (web + mobile).

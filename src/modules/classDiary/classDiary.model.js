@@ -37,6 +37,12 @@ const classDiarySchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    entryType: {
+      type: String,
+      enum: ["diary", "classwork"],
+      default: "diary",
+      index: true,
+    },
     topic: {
       type: String,
       trim: true,
