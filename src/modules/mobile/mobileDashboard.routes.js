@@ -98,6 +98,7 @@ import {
 } from "./mobileAdmitCard.controller.js";
 import { createMobileEvent, listMobileHolidays } from "./mobileHolidays.controller.js";
 import { getMobileTransport } from "./mobileTransport.controller.js";
+import { getMobileHostel } from "./mobileHostel.controller.js";
 
 const router = express.Router();
 const mobileOnly = (req, res, next) => {
@@ -172,6 +173,9 @@ router.get("/holidays", protect, mobileOnly, listMobileHolidays);
 
 // Student transport / bus details
 router.get("/transport", protect, mobileOnly, getMobileTransport);
+
+// Student hostel details (view-only)
+router.get("/hostel", protect, mobileOnly, getMobileHostel);
 
 // Study materials (mobile)
 router.get("/study-materials", protect, mobileOnly, listMobileStudyMaterials);
