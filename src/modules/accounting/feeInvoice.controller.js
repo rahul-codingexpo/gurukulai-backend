@@ -4,6 +4,7 @@ import Payment from "./payment.model.js";
 import Student from "../student/student.model.js";
 import School from "../school/school.model.js";
 import { notifyFeeInvoiceWhatsApp } from "../../services/whatsapp/index.js";
+import { notifyStudentsByIds } from "../notifications/notification.service.js";
 import { generateAndUploadInvoicePdf, buildInvoicePdfBuffer } from "../../services/invoicePdf.service.js";
 import { normalizeWhatsAppPhone } from "../../utils/phone.util.js";
 import { writeFeeAudit, diffTrackedFields } from "./feeAudit/feeAudit.service.js";
@@ -453,6 +454,17 @@ export const createInvoice = async (req, res, next) => {
       after: populated,
       user: req.user,
     });
+    const balance = Math.max(0, roundMoney((computed.amount || 0) - (paid || 0)));
+    notifyStudentsByIds({
+      schoolId: campusSchoolId,
+      studentIds: [studentId],
+      type: "fee",
+      title: balance > 0 ? "New Fee Due" : "Fee Invoice Generated",
+      body: `${populated?.feeTypeId?.name || "Fee"} (${periodStr || invoiceNumber}): Rs.${computed.amount}${balance > 0 ? ` • Balance Rs.${balance}` : " • Paid"}`,
+      route: "/fees",
+      meta: { invoiceId: String(invoice._id), invoiceNumber },
+      createdBy: req.user?._id,
+    });
     res.status(201).json({ success: true, data: populated });
   } catch (error) {
     next(error);
@@ -548,6 +560,16 @@ export const createBulkInvoices = async (req, res, next) => {
         action: "created",
         after: populatedInv,
         user: req.user,
+      });
+      notifyStudentsByIds({
+        schoolId: req.schoolId,
+        studentIds: [inv.studentId],
+        type: "fee",
+        title: "New Fee Due",
+        body: `${populatedInv?.feeTypeId?.name || "Fee"} (${inv.period || inv.invoiceNumber}): Rs.${inv.amount}`,
+        route: "/fees",
+        meta: { invoiceId: String(inv._id), invoiceNumber: inv.invoiceNumber },
+        createdBy: req.user?._id,
       });
     }
     res.status(201).json({

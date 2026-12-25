@@ -1,6 +1,7 @@
 import Homework from "./homework.model.js";
 import { uploadedFileUrl } from "../../utils/uploadFile.util.js";
 import { deleteFromSpacesByUrl } from "../../utils/spacesFile.util.js";
+import { notifyClassSectionStudents } from "../notifications/notification.service.js";
 
 const resolveSchoolId = (req) => {
   const roleName = req.user?.roleId?.name;
@@ -109,6 +110,18 @@ export const createHomework = async (req, res, next) => {
       .populate("sectionId", "name")
       .populate("subjectId", "name code")
       .populate("createdBy", "name");
+
+    notifyClassSectionStudents({
+      schoolId,
+      classId,
+      sectionId,
+      type: "homework",
+      title: `New Homework${populated?.subjectId?.name ? ` • ${populated.subjectId.name}` : ""}`,
+      body: title,
+      route: "/homework",
+      meta: { homeworkId: String(homework._id) },
+      createdBy: req.user._id,
+    });
 
     res.status(201).json({
       success: true,

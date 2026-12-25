@@ -4,6 +4,7 @@ import HostelFloor from "./hostelFloor.model.js";
 import HostelRoom from "./hostelRoom.model.js";
 import HostelBed from "./hostelBed.model.js";
 import HostelAllocation from "./hostelAllocation.model.js";
+import { notifyStudentsByIds } from "../notifications/notification.service.js";
 import HostelAllocationHistory from "./hostelAllocationHistory.model.js";
 import HostelAttendance from "./hostelAttendance.model.js";
 import HostelLeaveRequest from "./hostelLeaveRequest.model.js";
@@ -846,6 +847,17 @@ export const createAllocation = async (req, res, next) => {
       toRoomName: room.name,
       toBedLabel: bed.label,
       remarks: String(req.body?.remarks || "").trim(),
+      createdBy: req.user?._id,
+    });
+
+    notifyStudentsByIds({
+      schoolId,
+      studentIds: [studentId],
+      type: "hostel",
+      title: "Hostel Room Allocated",
+      body: `Assigned to ${hostel.name}, Room ${room.name}, Bed ${bed.label}.`,
+      route: "/hostel",
+      meta: { allocationId: String(doc._id), hostelId: String(hostelId) },
       createdBy: req.user?._id,
     });
 

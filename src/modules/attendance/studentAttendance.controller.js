@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import StudentAttendance from "./studentAttendance.model.js";
 import Student from "../student/student.model.js";
+import { notifyStudentsByIds } from "../notifications/notification.service.js";
 import Section from "../academic/section.model.js";
 import School from "../school/school.model.js";
 import {
@@ -154,6 +155,26 @@ export const markStudentAttendance = async (req, res, next) => {
         },
       }));
       await StudentAttendance.bulkWrite(toUpsert);
+      const absentIds = entries
+        .filter((e) => e.status === "Absent")
+        .map((e) => e.studentId);
+      if (absentIds.length) {
+        const dateLabel = new Date(dateOnly).toLocaleDateString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        });
+        notifyStudentsByIds({
+          schoolId,
+          studentIds: absentIds,
+          type: "attendance",
+          title: "Marked Absent Today",
+          body: `Attendance was marked Absent for ${dateLabel}.`,
+          route: "/attendence",
+          meta: { date: dateOnly, status: "Absent" },
+          createdBy: markedBy,
+        });
+      }
       const records = await StudentAttendance.find({
         schoolId,
         date: dateOnly,
@@ -187,6 +208,24 @@ export const markStudentAttendance = async (req, res, next) => {
     )
       .populate("studentId", "name rollNumber className section")
       .populate("markedBy", "name");
+
+    if (status === "Absent") {
+      const dateLabel = new Date(dateOnly).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+      notifyStudentsByIds({
+        schoolId,
+        studentIds: [studentId],
+        type: "attendance",
+        title: "Marked Absent Today",
+        body: `Attendance was marked Absent for ${dateLabel}.`,
+        route: "/attendence",
+        meta: { date: dateOnly, status: "Absent" },
+        createdBy: markedBy,
+      });
+    }
 
     res.status(200).json({
       success: true,

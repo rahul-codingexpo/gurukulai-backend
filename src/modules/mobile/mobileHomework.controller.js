@@ -8,6 +8,10 @@ import ClassModel from "../academic/class.model.js";
 import Section from "../academic/section.model.js";
 import { uploadedFileUrl } from "../../utils/uploadFile.util.js";
 import { deleteFromSpacesByUrl } from "../../utils/spacesFile.util.js";
+import {
+  notifyClassSectionStudents,
+  notifyUsers,
+} from "../notifications/notification.service.js";
 
 const roleNameOf = (req) => req.user?.roleId?.name;
 
@@ -792,6 +796,18 @@ export const createMobileHomework = async (req, res, next) => {
       .populate("subjectId", "name code")
       .populate("createdBy", "name");
 
+    notifyClassSectionStudents({
+      schoolId,
+      classId,
+      sectionId,
+      type: "homework",
+      title: `New Homework${populated?.subjectId?.name ? ` • ${populated.subjectId.name}` : ""}`,
+      body: title,
+      route: "/homework",
+      meta: { homeworkId: String(homework._id) },
+      createdBy: req.user._id,
+    });
+
     res.status(201).json({ success: true, data: populated });
   } catch (err) {
     next(err);
@@ -1341,6 +1357,22 @@ export const submitMobileHomework = async (req, res, next) => {
       },
       { upsert: true, new: true },
     );
+
+    if (homework.createdBy) {
+      notifyUsers({
+        schoolId: student.schoolId,
+        userIds: [homework.createdBy],
+        type: "homework",
+        title: "Homework Submitted",
+        body: `${student.name || "A student"} submitted "${homework.title || "homework"}".`,
+        route: "/HomeworkScreen",
+        meta: {
+          homeworkId: String(homework._id),
+          studentId: String(student._id),
+        },
+        createdBy: req.user._id,
+      });
+    }
 
     res.status(201).json({
       success: true,

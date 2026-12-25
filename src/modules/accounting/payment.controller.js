@@ -1,6 +1,7 @@
 import Payment from "./payment.model.js";
 import FeeInvoice from "./feeInvoice.model.js";
 import { notifyFeeInvoiceWhatsApp } from "../../services/whatsapp/index.js";
+import { notifyStudentsByIds } from "../notifications/notification.service.js";
 import { schoolIdFilter } from "../../utils/branchScope.util.js";
 import { writeFeeAudit, diffTrackedFields } from "./feeAudit/feeAudit.service.js";
 import { syncPastFeeFromInvoice } from "./pastFees/pastFeeSync.service.js";
@@ -140,6 +141,20 @@ export const recordPayment = async (req, res, next) => {
 
     // Re-send invoice template on payment updates so family gets Partial/Paid status.
     notifyFeeInvoiceWhatsApp(invoice._id);
+    const remaining = Math.max(
+      0,
+      Math.round(((Number(invoice.amount) || 0) - (Number(invoice.paid) || 0)) * 100) / 100,
+    );
+    notifyStudentsByIds({
+      schoolId: invoice.schoolId,
+      studentIds: [invoice.studentId],
+      type: "fee",
+      title: remaining <= 0 ? "Fee Payment Received (Paid)" : "Fee Payment Received",
+      body: `Paid Rs.${payment.amount} for ${invoice.period || invoice.invoiceNumber}.${remaining > 0 ? ` Remaining balance: Rs.${remaining}.` : ""}`,
+      route: "/fees",
+      meta: { invoiceId: String(invoice._id), paymentId: String(payment._id) },
+      createdBy: req.user?._id,
+    });
 
     res.status(201).json({
       success: true,

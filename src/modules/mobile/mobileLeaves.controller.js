@@ -3,6 +3,10 @@ import Staff from "../staff/staff.model.js";
 import StudentLeave from "../leaves/studentLeave.model.js";
 import StaffLeave from "../leaves/staffLeave.model.js";
 import { isValidObjectId } from "../../utils/isValidObjectId.util.js";
+import {
+  notifyStaffByIds,
+  notifyStudentsByIds,
+} from "../notifications/notification.service.js";
 
 const roleNameOf = (req) => req.user?.roleId?.name;
 const isApprover = (role) => ["Admin", "Principal", "Teacher"].includes(role);
@@ -311,6 +315,16 @@ export const approveRejectLeaveMobile = async (req, res, next) => {
       leave.approvedBy = req.user._id;
       leave.approvedAt = status === "Approved" ? new Date() : null;
       await leave.save();
+      notifyStudentsByIds({
+        schoolId,
+        studentIds: [leave.studentId],
+        type: "leave",
+        title: `Leave ${status}`,
+        body: `Your leave request status was updated to ${status}.`,
+        route: "/notification",
+        meta: { leaveId: String(leave._id), status },
+        createdBy: req.user._id,
+      });
       return res.json({ success: true, data: leave });
     }
 
@@ -320,6 +334,16 @@ export const approveRejectLeaveMobile = async (req, res, next) => {
     leave.approvedBy = req.user._id;
     leave.approvedAt = status === "Approved" ? new Date() : null;
     await leave.save();
+    notifyStaffByIds({
+      schoolId,
+      staffIds: [leave.staffId],
+      type: "leave",
+      title: `Leave ${status}`,
+      body: `Your leave request status was updated to ${status}.`,
+      route: "/staff-leave",
+      meta: { leaveId: String(leave._id), status },
+      createdBy: req.user._id,
+    });
     return res.json({ success: true, data: leave });
   } catch (error) {
     next(error);

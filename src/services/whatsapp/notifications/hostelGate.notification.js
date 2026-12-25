@@ -1,6 +1,7 @@
 import Student from "../../../modules/student/student.model.js";
 import School from "../../../modules/school/school.model.js";
 import HostelNotificationLog from "../../../modules/hostel/hostelNotificationLog.model.js";
+import { notifyStudentsByIds } from "../../../modules/notifications/notification.service.js";
 import {
   WhatsAppTemplateKey,
   isWhatsAppTemplateConfigured,
@@ -69,6 +70,22 @@ export const notifyHostelParentWhatsApp = async ({
     ]);
     return { skipped: true, reason: "Student not found" };
   }
+
+  const inAppTitleMap = {
+    leave_approved: "Hostel Leave Approved",
+    leave_rejected: "Hostel Leave Rejected",
+    gate_out: "Hostel Gate Pass — Checked Out",
+    gate_return: "Hostel Gate Pass — Returned",
+  };
+  notifyStudentsByIds({
+    schoolId,
+    studentIds: [studentId],
+    type: "hostel",
+    title: inAppTitleMap[eventType] || "Hostel Update",
+    body: purpose ? `${statusLabel || eventType}: ${purpose}` : (statusLabel || "Hostel status updated."),
+    route: "/hostel",
+    meta: { refType, refId: String(refId || ""), eventType },
+  });
 
   const templateKey =
     eventType === "leave_approved" || eventType === "leave_rejected"

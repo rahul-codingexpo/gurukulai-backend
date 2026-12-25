@@ -17,6 +17,7 @@ import {
   invoiceBalance,
 } from "./feeWhatsApp.shared.js";
 import { sendTemplateBatch } from "../whatsAppMessenger.service.js";
+import { notifyStudentsByIds } from "../../../modules/notifications/notification.service.js";
 
 const TEMPLATE_KEY = WhatsAppTemplateKey.FEE_OVERDUE_DUE;
 
@@ -70,6 +71,16 @@ export const notifyFeeOverdueDueWhatsApp = async (invoiceId) => {
 
   const student = invoice.studentId;
   if (!student) return { skipped: true, reason: "Student not found" };
+
+  notifyStudentsByIds({
+    schoolId: invoice.schoolId,
+    studentIds: [student._id],
+    type: "fee",
+    title: "Fee Due Reminder",
+    body: `${invoice.feeTypeId?.name || "Fee"} (${invoice.period || invoice.invoiceNumber}): Balance Rs.${balance} is due.`,
+    route: "/fees",
+    meta: { invoiceId: String(invoice._id), balance },
+  });
 
   const school = await School.findById(invoice.schoolId).select("name").lean();
   const feeType = invoice.feeTypeId;

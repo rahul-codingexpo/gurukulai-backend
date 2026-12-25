@@ -99,6 +99,11 @@ import {
 import { createMobileEvent, listMobileHolidays } from "./mobileHolidays.controller.js";
 import { getMobileTransport } from "./mobileTransport.controller.js";
 import { getMobileHostel } from "./mobileHostel.controller.js";
+import {
+  listMobileNotifications,
+  markMobileNotificationRead,
+  markAllMobileNotificationsRead,
+} from "./mobileNotifications.controller.js";
 
 const router = express.Router();
 const mobileOnly = (req, res, next) => {
@@ -176,6 +181,21 @@ router.get("/transport", protect, mobileOnly, getMobileTransport);
 
 // Student hostel details (view-only)
 router.get("/hostel", protect, mobileOnly, getMobileHostel);
+
+// In-app notifications (all mobile roles)
+router.get("/notifications", protect, mobileOnly, listMobileNotifications);
+router.put(
+  "/notifications/read-all",
+  protect,
+  mobileOnly,
+  markAllMobileNotificationsRead,
+);
+router.put(
+  "/notifications/:id/read",
+  protect,
+  mobileOnly,
+  markMobileNotificationRead,
+);
 
 // Study materials (mobile)
 router.get("/study-materials", protect, mobileOnly, listMobileStudyMaterials);

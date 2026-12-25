@@ -3,6 +3,7 @@ import Student from "../student/student.model.js";
 import { uploadedFileUrl } from "../../utils/uploadFile.util.js";
 import { deleteFromSpacesByUrl } from "../../utils/spacesFile.util.js";
 import { resolveStudentClassSectionIds } from "../../utils/resolveClassByName.util.js";
+import { notifyClassSectionStudents } from "../notifications/notification.service.js";
 
 const roleNameOf = (req) => req.user?.roleId?.name;
 
@@ -259,6 +260,20 @@ export const createMobileClassDiary = async (req, res, next) => {
       .populate("sectionId", "name")
       .populate("subjectId", "name")
       .populate("createdBy", "name");
+
+    const isWork = entryType === "classwork";
+    const subjectLabel = populated?.subjectName || populated?.subjectId?.name || "";
+    notifyClassSectionStudents({
+      schoolId,
+      classId,
+      sectionId,
+      type: isWork ? "class_work" : "class_diary",
+      title: `${isWork ? "New Class Work" : "New Class Diary"}${subjectLabel ? ` • ${subjectLabel}` : ""}`,
+      body: topic,
+      route: isWork ? "/class-work" : "/class-diary",
+      meta: { entryId: String(entry._id), entryType },
+      createdBy: req.user._id,
+    });
 
     res.status(201).json({
       success: true,

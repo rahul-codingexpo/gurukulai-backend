@@ -1,6 +1,7 @@
 import ClassDiary from "./classDiary.model.js";
 import { uploadedFileUrl } from "../../utils/uploadFile.util.js";
 import { deleteFromSpacesByUrl } from "../../utils/spacesFile.util.js";
+import { notifyClassSectionStudents } from "../notifications/notification.service.js";
 
 const resolveSchoolId = (req) => {
   const roleName = req.user?.roleId?.name;
@@ -194,6 +195,19 @@ export const createClassDiary = async (req, res, next) => {
       .populate("sectionId", "name")
       .populate("subjectId", "name")
       .populate("createdBy", "name");
+
+    const subjectLabel = populated?.subjectName || populated?.subjectId?.name || "";
+    notifyClassSectionStudents({
+      schoolId,
+      classId,
+      sectionId,
+      type: "class_diary",
+      title: `New Class Diary${subjectLabel ? ` • ${subjectLabel}` : ""}`,
+      body: topic,
+      route: "/class-diary",
+      meta: { entryId: String(entry._id) },
+      createdBy: req.user._id,
+    });
 
     res.status(201).json({
       success: true,

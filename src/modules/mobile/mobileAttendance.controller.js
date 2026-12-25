@@ -3,6 +3,7 @@ import Staff from "../staff/staff.model.js";
 import School from "../school/school.model.js";
 import StudentAttendance from "../attendance/studentAttendance.model.js";
 import StaffAttendance from "../attendance/staffAttendance.model.js";
+import { notifyStudentsByIds } from "../notifications/notification.service.js";
 import mongoose from "mongoose";
 import {
   parseDateOnlyLocal,
@@ -466,6 +467,42 @@ export const teacherMarkStudentAttendance = async (req, res, next) => {
     const present = normalized.filter((r) => r.status === "Present").length;
     const absent = normalized.filter((r) => r.status === "Absent").length;
     const late = normalized.filter((r) => r.status === "Late").length;
+
+    const dateLabel = new Date(dateOnly).toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+    const absentIds = normalizedEntries
+      .filter((e) => e.status === "Absent")
+      .map((e) => e.studentId);
+    const lateIds = normalizedEntries
+      .filter((e) => e.status === "Late")
+      .map((e) => e.studentId);
+    if (absentIds.length) {
+      notifyStudentsByIds({
+        schoolId,
+        studentIds: absentIds,
+        type: "attendance",
+        title: "Marked Absent Today",
+        body: `Attendance was marked Absent for ${dateLabel}.`,
+        route: "/attendence",
+        meta: { date: dateOnly, status: "Absent" },
+        createdBy: req.user._id,
+      });
+    }
+    if (lateIds.length) {
+      notifyStudentsByIds({
+        schoolId,
+        studentIds: lateIds,
+        type: "attendance",
+        title: "Marked Late Today",
+        body: `Attendance was marked Late for ${dateLabel}.`,
+        route: "/attendence",
+        meta: { date: dateOnly, status: "Late" },
+        createdBy: req.user._id,
+      });
+    }
 
     res.json({
       success: true,
