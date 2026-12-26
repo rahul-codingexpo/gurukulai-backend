@@ -9,7 +9,9 @@ import {
 } from "../notifications/notification.service.js";
 
 const roleNameOf = (req) => req.user?.roleId?.name;
-const isApprover = (role) => ["Admin", "Principal", "Teacher"].includes(role);
+const isTeacherSideRole = (role) =>
+  Boolean(role) && !["Student", "Parent"].includes(role);
+const isApprover = (role) => isTeacherSideRole(role);
 
 const resolveStudentSelf = async (req) => {
   const role = roleNameOf(req);
@@ -24,7 +26,7 @@ const resolveStudentSelf = async (req) => {
 
 const resolveStaffSelf = async (req) => {
   const role = roleNameOf(req);
-  if (["Staff", "Teacher", "Principal"].includes(role)) {
+  if (isTeacherSideRole(role)) {
     return Staff.findOne({ userId: req.user._id }).select("_id schoolId");
   }
   return null;
@@ -354,7 +356,7 @@ export const approveRejectLeaveMobile = async (req, res, next) => {
 export const getTeacherLeavesDashboardMobile = async (req, res, next) => {
   try {
     const role = roleNameOf(req);
-    if (!["Teacher", "Staff", "Principal"].includes(role)) {
+    if (!isTeacherSideRole(role)) {
       return res.status(403).json({ success: false, message: "Not allowed" });
     }
     const staff = await resolveStaffSelf(req);
@@ -419,7 +421,7 @@ export const getTeacherLeavesDashboardMobile = async (req, res, next) => {
 export const getTeacherLeaveByIdMobile = async (req, res, next) => {
   try {
     const role = roleNameOf(req);
-    if (!["Teacher", "Staff", "Principal"].includes(role)) {
+    if (!isTeacherSideRole(role)) {
       return res.status(403).json({ success: false, message: "Not allowed" });
     }
     const staff = await resolveStaffSelf(req);
@@ -504,7 +506,7 @@ export const updateStudentLeaveStatusMobile = (req, res, next) => {
 export const applyStaffLeaveMobile = async (req, res, next) => {
   try {
     const role = roleNameOf(req);
-    if (!["Teacher", "Staff", "Principal"].includes(role)) {
+    if (!isTeacherSideRole(role)) {
       return res.status(403).json({ success: false, message: "Not allowed" });
     }
 

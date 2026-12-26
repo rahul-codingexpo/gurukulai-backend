@@ -31,11 +31,19 @@ router.post(
   createSubject,
 );
 
-// List subjects - Admin, Principal & Teacher
+// List subjects - all school staff / teacher roles
 router.get(
   "/",
   protect,
-  authorize("Admin", "Principal", "Teacher"),
+  authorize(
+    "SuperAdmin",
+    "Admin",
+    "Principal",
+    "Teacher",
+    "Staff",
+    "Accountant",
+    "Librarian",
+  ),
   injectSchool,
   getSubjects,
 );

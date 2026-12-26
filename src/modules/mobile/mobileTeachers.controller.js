@@ -9,7 +9,7 @@ const resolveSchoolId = (req) =>
 export const listMobileTeachers = async (req, res, next) => {
   try {
     const role = roleNameOf(req);
-    if (!["Teacher", "Staff", "Student", "Parent"].includes(role)) {
+    if (!role) {
       return res.status(403).json({
         success: false,
         message: "Not allowed",

@@ -239,7 +239,7 @@ export const listMobileExams = async (req, res, next) => {
       return res.json({ success: true, summary, data: items });
     }
 
-    if (role === "Teacher" || role === "Staff") {
+    if (role && !["Student", "Parent"].includes(role)) {
       const schoolId = resolveSchoolId(req);
       if (!schoolId) {
         return res.status(400).json({
@@ -324,7 +324,7 @@ export const getMobileExamById = async (req, res, next) => {
           message: "Not allowed to view this exam",
         });
       }
-    } else if (role === "Teacher" || role === "Staff") {
+    } else if (role && !["Student", "Parent"].includes(role)) {
       if (!schoolId || String(examSchool) !== String(schoolId)) {
         return res.status(403).json({
           success: false,

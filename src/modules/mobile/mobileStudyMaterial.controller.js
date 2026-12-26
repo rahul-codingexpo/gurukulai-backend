@@ -103,7 +103,7 @@ export const listMobileStudyMaterials = async (req, res, next) => {
       }
       filter.classId = { $in: classIds };
       filter.sectionId = { $in: sectionIds };
-    } else if (role === "Teacher" || role === "Staff") {
+    } else if (role && !["Student", "Parent"].includes(role)) {
       if (req.query.classId) filter.classId = req.query.classId;
       if (req.query.sectionId) filter.sectionId = req.query.sectionId;
       if (req.query.subjectId) filter.subjectId = req.query.subjectId;
@@ -180,7 +180,7 @@ export const getMobileStudyMaterialById = async (req, res, next) => {
           message: "Not allowed to view this study material",
         });
       }
-    } else if (!["Teacher", "Staff"].includes(role)) {
+    } else if (!role || ["Student", "Parent"].includes(role)) {
       return res.status(403).json({ success: false, message: "Not allowed" });
     }
 
@@ -197,7 +197,7 @@ export const getMobileStudyMaterialById = async (req, res, next) => {
 export const createMobileStudyMaterial = async (req, res, next) => {
   try {
     const role = roleNameOf(req);
-    if (!["Teacher", "Staff"].includes(role)) {
+    if (!role || ["Student", "Parent"].includes(role)) {
       return res.status(403).json({
         success: false,
         message: "Only Teacher or Staff can upload study materials",

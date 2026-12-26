@@ -19,7 +19,7 @@ const resolveStudentSelf = async (req) => {
 
 const resolveStaffSelf = async (req) => {
   const role = roleNameOf(req);
-  if (!["Teacher", "Staff"].includes(role)) return null;
+  if (!role || ["Student", "Parent"].includes(role)) return null;
   return Staff.findOne({ userId: req.user._id }).lean();
 };
 
@@ -138,7 +138,7 @@ export const getMobileProfile = async (req, res, next) => {
     }
 
     // Teacher / Staff -> Staff profile
-    if (role === "Teacher" || role === "Staff") {
+    if (role && !["Student", "Parent"].includes(role)) {
       const staff = await resolveStaffSelf(req);
       if (!staff) {
         return res.status(404).json({

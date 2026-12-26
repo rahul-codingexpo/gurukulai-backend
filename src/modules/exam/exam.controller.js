@@ -928,12 +928,12 @@ export const upsertExamMarks = async (req, res, next) => {
 export const mobileGetExamMarks = async (req, res, next) => {
   try {
     const role = req.user?.roleId?.name;
-    if (!["Student", "Parent", "Teacher", "Staff"].includes(role)) {
+    if (!role) {
       return res.status(403).json({ success: false, message: "Not allowed" });
     }
 
     // Teachers/Staff keep the raw nested map for marks entry UIs.
-    if (role === "Teacher" || role === "Staff") {
+    if (!["Student", "Parent"].includes(role)) {
       return getExamMarks(req, res, next);
     }
 
@@ -1036,7 +1036,7 @@ export const mobileGetExamMarks = async (req, res, next) => {
 export const mobileUpsertExamMarks = async (req, res, next) => {
   try {
     const role = req.user?.roleId?.name;
-    if (!["Teacher", "Staff"].includes(role)) {
+    if (!role || ["Student", "Parent"].includes(role)) {
       return res.status(403).json({ success: false, message: "Not allowed" });
     }
 

@@ -70,7 +70,7 @@ const audienceForRole = (role) => {
 export const listMobileHolidays = async (req, res, next) => {
   try {
     const role = roleNameOf(req);
-    if (!["Student", "Parent", "Teacher", "Staff"].includes(role)) {
+    if (!role) {
       return res.status(403).json({
         success: false,
         message: "Not allowed",
@@ -88,7 +88,7 @@ export const listMobileHolidays = async (req, res, next) => {
     const filter = { schoolId };
     // Teachers and staff manage the calendar, so they see every audience.
     // Students and parents only see events meant for them.
-    if (role !== "Teacher" && role !== "Staff") {
+    if (["Student", "Parent"].includes(role)) {
       filter.organizationFor = { $in: audienceForRole(role) };
     }
 
@@ -155,7 +155,7 @@ const parseDay = (value) => {
 export const createMobileEvent = async (req, res, next) => {
   try {
     const role = roleNameOf(req);
-    if (role !== "Teacher" && role !== "Staff") {
+    if (!role || ["Student", "Parent"].includes(role)) {
       return res.status(403).json({
         success: false,
         message: "Only teachers and staff can add events",
