@@ -37,9 +37,12 @@ const resolveStudentForSelf = async (req) => {
   return null;
 };
 
+const isTeacherSideRole = (role) =>
+  Boolean(role) && !["Student", "Parent"].includes(role);
+
 const resolveStaffForSelf = async (req) => {
   const roleName = roleNameOf(req);
-  if (!["Staff", "Teacher", "Principal"].includes(roleName)) return null;
+  if (!isTeacherSideRole(roleName)) return null;
   return Staff.findOne({ userId: req.user._id }).select("_id schoolId name designation");
 };
 
@@ -214,7 +217,7 @@ export const getMobileStaffAttendanceMonth = async (req, res, next) => {
 export const getTeacherStudentsForMarking = async (req, res, next) => {
   try {
     const roleName = roleNameOf(req);
-    if (!["Teacher", "Admin", "Principal"].includes(roleName)) {
+    if (!isTeacherSideRole(roleName)) {
       return res.status(403).json({ success: false, message: "Not allowed" });
     }
 
@@ -322,7 +325,7 @@ export const getTeacherStudentsForMarking = async (req, res, next) => {
 export const getTeacherStudentAttendanceClasses = async (req, res, next) => {
   try {
     const roleName = roleNameOf(req);
-    if (!["Teacher", "Admin", "Principal"].includes(roleName)) {
+    if (!isTeacherSideRole(roleName)) {
       return res.status(403).json({ success: false, message: "Not allowed" });
     }
     const schoolId = req.user?.schoolId?._id ?? req.user?.schoolId;
@@ -357,7 +360,7 @@ export const getTeacherStudentAttendanceClasses = async (req, res, next) => {
 export const teacherMarkStudentAttendance = async (req, res, next) => {
   try {
     const roleName = roleNameOf(req);
-    if (!["Teacher", "Admin", "Principal"].includes(roleName)) {
+    if (!isTeacherSideRole(roleName)) {
       return res.status(403).json({ success: false, message: "Not allowed" });
     }
 
@@ -524,7 +527,7 @@ export const teacherMarkStudentAttendance = async (req, res, next) => {
 export const teacherMarkSelfAttendance = async (req, res, next) => {
   try {
     const roleName = roleNameOf(req);
-    if (roleName !== "Teacher") {
+    if (!isTeacherSideRole(roleName)) {
       return res.status(403).json({
         success: false,
         message: "Only Teacher can mark self attendance from mobile",
@@ -604,7 +607,7 @@ export const teacherMarkSelfAttendance = async (req, res, next) => {
 export const getTeacherSelfAttendanceMonth = async (req, res, next) => {
   try {
     const roleName = roleNameOf(req);
-    if (roleName !== "Teacher") {
+    if (!isTeacherSideRole(roleName)) {
       return res.status(403).json({
         success: false,
         message: "Only Teacher can access self attendance from mobile",

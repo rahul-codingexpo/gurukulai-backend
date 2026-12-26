@@ -40,6 +40,7 @@ const loginTabRoles = {
     "Admin",
     "Accountant",
     "Librarian",
+    "SuperAdmin",
   ]),
 };
 const loginTabLabels = { student: "Student", teacher: "Teacher" };
@@ -257,7 +258,11 @@ export const loginService = async (body = {}) => {
   // reveal which role an account has.
   if (loginAs) {
     const accountRole = user?.roleId?.name;
-    if (!loginTabRoles[loginAs].has(accountRole)) {
+    const allowed =
+      loginAs === "student"
+        ? loginTabRoles.student.has(accountRole)
+        : Boolean(accountRole) && !loginTabRoles.student.has(accountRole);
+    if (!allowed) {
       const err = new Error(
         `This account is not a ${loginTabLabels[loginAs]} account.`,
       );
@@ -286,6 +291,18 @@ export const loginService = async (body = {}) => {
   const userObj = user.toObject();
   delete userObj.password;
   const mobileProfileInfo = await enrichLoginUserForMobile(user);
+
+  // Mobile Teacher tab: normalize any non-student role (e.g. Staff, Admin, Principal)
+  // to "Teacher" in the login response so existing app builds route to the Teacher
+  // dashboard without requiring an app update. Web portal does not send `loginAs`.
+  if (
+    loginAs === "teacher" &&
+    userObj?.roleId &&
+    typeof userObj.roleId === "object"
+  ) {
+    userObj.originalRole = userObj.roleId.name;
+    userObj.roleId = { ...userObj.roleId, name: "Teacher" };
+  }
 
   return {
     token,

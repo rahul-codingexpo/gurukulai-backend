@@ -86,7 +86,7 @@ const pickUploaded = (req, field) => {
 export const listMobileClassDiary = async (req, res, next) => {
   try {
     const role = roleNameOf(req);
-    if (!["Teacher", "Staff", "Student", "Parent"].includes(role)) {
+    if (!role) {
       return res.status(403).json({ success: false, message: "Not allowed" });
     }
 
@@ -197,7 +197,7 @@ export const listMobileClassDiary = async (req, res, next) => {
 export const createMobileClassDiary = async (req, res, next) => {
   try {
     const role = roleNameOf(req);
-    if (!["Teacher", "Admin", "Principal"].includes(role)) {
+    if (!role || ["Student", "Parent"].includes(role)) {
       return res.status(403).json({
         success: false,
         message: "Only teachers can add class diary or class work entries",
@@ -288,7 +288,7 @@ export const createMobileClassDiary = async (req, res, next) => {
 export const deleteMobileClassDiary = async (req, res, next) => {
   try {
     const role = roleNameOf(req);
-    if (!["Teacher", "Admin", "Principal"].includes(role)) {
+    if (!role || ["Student", "Parent"].includes(role)) {
       return res.status(403).json({
         success: false,
         message: "Only teachers can delete class diary or class work entries",

@@ -14,6 +14,8 @@ import {
 } from "../notifications/notification.service.js";
 
 const roleNameOf = (req) => req.user?.roleId?.name;
+const isTeacherSideRole = (role) =>
+  Boolean(role) && !["Student", "Parent"].includes(role);
 
 /** Prefer ObjectId when classId/sectionId are populated documents. */
 const refId = (ref) => String(ref?._id ?? ref ?? "").trim();
@@ -463,7 +465,7 @@ export const listMobileHomework = async (req, res, next) => {
       return res.json({ success: true, summary, data: items });
     }
 
-    if (role === "Teacher") {
+    if (isTeacherSideRole(role)) {
       if (!schoolId) {
         return res.status(400).json({
           success: false,
@@ -654,7 +656,7 @@ export const getMobileHomeworkById = async (req, res, next) => {
       });
     }
 
-    if (role === "Teacher") {
+    if (isTeacherSideRole(role)) {
       if (!schoolId || String(homework.schoolId) !== String(schoolId)) {
         return res.status(403).json({
           success: false,
@@ -715,7 +717,7 @@ export const getMobileHomeworkById = async (req, res, next) => {
 /** POST /api/mobile/homework — Teacher assigns (multipart + fields, same as web) */
 export const createMobileHomework = async (req, res, next) => {
   try {
-    if (roleNameOf(req) !== "Teacher") {
+    if (!isTeacherSideRole(roleNameOf(req))) {
       return res.status(403).json({
         success: false,
         message: "Only teachers can assign homework from the app",
@@ -817,7 +819,7 @@ export const createMobileHomework = async (req, res, next) => {
 /** PUT /api/mobile/homework/:id — Teacher updates own assignment */
 export const updateMobileHomework = async (req, res, next) => {
   try {
-    if (roleNameOf(req) !== "Teacher") {
+    if (!isTeacherSideRole(roleNameOf(req))) {
       return res.status(403).json({
         success: false,
         message: "Only teachers can update homework from the app",
@@ -914,7 +916,7 @@ export const updateMobileHomework = async (req, res, next) => {
 /** DELETE /api/mobile/homework/:id */
 export const deleteMobileHomework = async (req, res, next) => {
   try {
-    if (roleNameOf(req) !== "Teacher") {
+    if (!isTeacherSideRole(roleNameOf(req))) {
       return res.status(403).json({
         success: false,
         message: "Only teachers can delete homework from the app",
@@ -970,7 +972,7 @@ const collectUploadedPaths = (req) => {
 };
 
 async function loadHomeworkForTeacherAccess(req, homeworkId) {
-  if (roleNameOf(req) !== "Teacher") {
+  if (!isTeacherSideRole(roleNameOf(req))) {
     return {
       error: {
         status: 403,

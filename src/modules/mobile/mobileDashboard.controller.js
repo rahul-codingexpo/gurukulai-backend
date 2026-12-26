@@ -175,10 +175,10 @@ export const getMobileDashboard = async (req, res, next) => {
 export const getTeacherDashboard = async (req, res, next) => {
   try {
     const roleName = req.user?.roleId?.name;
-    if (roleName !== "Teacher") {
+    if (!roleName || ["Student", "Parent"].includes(roleName)) {
       return res.status(403).json({
         success: false,
-        message: "Only Teacher can access this endpoint",
+        message: "Only school staff/teachers can access this endpoint",
       });
     }
 
@@ -269,7 +269,8 @@ export const getTeacherDashboard = async (req, res, next) => {
         user: {
           _id: req.user._id,
           name: req.user.name || null,
-          role: roleName,
+          role: "Teacher",
+          originalRole: roleName,
           profilePhoto,
         },
         quickActions: [

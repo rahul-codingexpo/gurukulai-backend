@@ -108,12 +108,23 @@ import {
 const router = express.Router();
 const mobileOnly = (req, res, next) => {
   const roleName = req.user?.roleId?.name;
-  if (["Student", "Parent", "Teacher", "Staff"].includes(roleName)) {
+  if (
+    [
+      "Student",
+      "Parent",
+      "Teacher",
+      "Staff",
+      "Principal",
+      "Admin",
+      "Accountant",
+      "Librarian",
+    ].includes(roleName)
+  ) {
     return next();
   }
   return res.status(403).json({
     success: false,
-    message: "Mobile APIs are allowed only for Student, Parent, Teacher and Staff",
+    message: "Mobile APIs are not allowed for this role",
   });
 };
 
